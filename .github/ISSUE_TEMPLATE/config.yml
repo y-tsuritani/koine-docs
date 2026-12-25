@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: お問い合わせフォーム
+    url: https://forms.gle/ZcGUVurq4VRCy8x58
+    about: GitHub を使わないとき、セキュリティの弱点を知らせるときは、こちらへ
