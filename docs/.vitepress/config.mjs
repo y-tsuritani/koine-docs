@@ -31,7 +31,7 @@ export default defineConfig({
       ] },
       { text: "データの説明", items: [
         { text: "表と列", link: "/data/tables" },
-        { text: "日ごとの表と品質の表", link: "/data/daily" },
+        { text: "みんなの切り口の表", link: "/data/daily" },
         { text: "集計するときの注意", link: "/data/notes" },
       ] },
       { text: "困ったとき", items: [

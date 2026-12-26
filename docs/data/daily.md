@@ -4,9 +4,82 @@ editLink: false
 
 <!-- npm run daily で作る。直接は直さない -->
 
-# 日ごとの表と品質の表
+# みんなの切り口の表
 
-10 分ごとの観測値を、使いやすい形にまとめた表です。アプリの「みんなの切り口」にあるものと同じです。
+元のデータを、使いやすい形にまとめた表です。アプリの「みんなの切り口」にあるものと同じです。
+
+## 自転車盗の被害者と施錠 {#bike-theft-by-victim}
+
+どんな人の自転車が、鍵をかけないまま盗まれているかが分かります。
+
+```sql
+SELECT * FROM 'https://d1jajvrii7b5lv.cloudfront.net/data/gold_bike_theft_by_victim.parquet';
+```
+
+| 列 | 意味 |
+| --- | --- |
+| `year` | 警察が認知した年 |
+| `victim_job` | 被害者の職業 |
+| `theft_count` | 自転車盗の件数 |
+| `unlocked_count` | そのうち、施錠していなかった件数 |
+| `unlocked_pct` | 施錠していなかった割合（%） |
+
+- 警察が認知した件数で、届け出のないものは含まない
+- 盗まれていない自転車の施錠の割合は分からないので、施錠の効果はこの表だけでは言えない
+
+::: details 作り方の SQL
+```sql
+SELECT year, victim_job, count(*) AS theft_count,
+       count(*) FILTER (locked = '施錠せず') AS unlocked_count,
+       round(100.0 * count(*) FILTER (locked = '施錠せず') / nullif(count(locked), 0), 1) AS unlocked_pct
+FROM theft
+WHERE method = '自転車盗' AND victim_job IS NOT NULL
+GROUP BY ALL
+ORDER BY year DESC, theft_count DESC, victim_job
+```
+:::
+
+## 市町村のすがた {#city-profile}
+
+人口・子ども・医療・外国人住民・飲食店・窃盗を、市町村で並べて比べるが分かります。
+
+```sql
+SELECT * FROM 'https://d1jajvrii7b5lv.cloudfront.net/data/gold_city_profile.parquet';
+```
+
+| 列 | 意味 |
+| --- | --- |
+| `city` | 市町村 |
+| `population_ja` | 日本人の人口（2024/10/01） |
+| `births_per_1k` | 人口 1,000 人あたりの出生数（2024 年） |
+| `deaths_per_1k` | 人口 1,000 人あたりの死亡数（2024 年） |
+| `doctors_per_10k` | 人口 1 万人あたりの、そこで働く医師の数（2024/12/31） |
+| `foreigners` | 外国人住民の数（2026/01/01） |
+| `foreigners_growth_pct` | 外国人住民の、5 年前（2021/01/01）からの増えた割合（%） |
+| `restaurants_per_10k` | 人口 1 万人あたりの飲食店営業の許可の数（2026/12/01）。富山市は市の所管で、データがない |
+| `thefts_per_10k` | 人口 1 万人あたりの窃盗の件数（2025 年。7 つの手口） |
+
+- 人口は、公開元の離婚の件数と率から逆算した。15 市町村の合計は、県の人口（国の推計）とは基準が違い、一致しない
+- 1 万人あたりの値の分母は、どれも 2024/10/01 の日本人の人口
+- 医師は働く場所で数えている。大きな病院のある市町村で多くなる
+
+::: details 作り方の SQL
+```sql
+SELECT m.city, m.population_ja,
+       round(1000.0 * m.births / m.population_ja, 1) AS births_per_1k,
+       round(1000.0 * m.deaths / m.population_ja, 1) AS deaths_per_1k,
+       round(10000.0 * m.doctors / m.population_ja, 1) AS doctors_per_10k,
+       m.foreigners,
+       round(100.0 * (m.foreigners - b.foreigners) / b.foreigners, 1) AS foreigners_growth_pct,
+       CASE WHEN m.city <> '富山市' THEN round(10000.0 * coalesce(f.n, 0) / m.population_ja, 1) END AS restaurants_per_10k,
+       round(10000.0 * coalesce(t.n, 0) / m.population_ja, 1) AS thefts_per_10k
+FROM municipalities m
+JOIN foreign_residents b ON b.city = m.city AND b.as_of = DATE '2021-01-01'
+LEFT JOIN (SELECT city, count(*) AS n FROM food_permits WHERE business = '飲食店営業' GROUP BY city) f ON f.city = m.city
+LEFT JOIN (SELECT city, count(*) AS n FROM theft WHERE year = 2025 GROUP BY city) t ON t.city = m.city
+ORDER BY m.population_ja DESC
+```
+:::
 
 ## 日ごとのダム {#dam-daily}
 
@@ -142,6 +215,183 @@ SELECT o.dataset, o.station_id, s.name, s.lat, s.lon,
 FROM obs o JOIN period p USING (dataset) JOIN stations s USING (dataset, station_id)
 GROUP BY ALL
 ORDER BY filled_pct, o.dataset, o.station_id
+```
+:::
+
+## 市町村ごとの窃盗の件数 {#theft-by-city}
+
+どの市町村で、どの手口の窃盗が多いか。人口の違いをならして比べるが分かります。
+
+```sql
+SELECT * FROM 'https://d1jajvrii7b5lv.cloudfront.net/data/gold_theft_by_city.parquet';
+```
+
+| 列 | 意味 |
+| --- | --- |
+| `year` | 警察が認知した年 |
+| `city` | 発生した市町村 |
+| `method` | 手口 |
+| `theft_count` | 件数 |
+| `per_10k` | 人口 1 万人あたりの件数（人口は、どの年も 2024/10/01 の日本人の人口） |
+| `unlocked_pct` | 施錠していなかった割合（%）。自転車盗と車上ねらいだけ |
+
+- 警察が認知した件数で、届け出のないものは含まない
+- 人口の少ない市町村では、1 件の違いで 1 万人あたりの値が大きく動く
+- 件数が 0 の組み合わせは、行がない
+
+::: details 作り方の SQL
+```sql
+SELECT t.year, t.city, t.method, count(*) AS theft_count,
+       round(10000.0 * count(*) / any_value(m.population_ja), 2) AS per_10k,
+       round(100.0 * count(*) FILTER (t.locked = '施錠せず') / nullif(count(*) FILTER (t.locked IN ('施錠した', '施錠せず')), 0), 1) AS unlocked_pct
+FROM theft t JOIN municipalities m USING (city)
+GROUP BY ALL
+ORDER BY t.year DESC, per_10k DESC, t.city, t.method
+```
+:::
+
+## 雨の量と、観光の満足度 {#tourism-and-rain}
+
+雨の日は、旅の満足度が下がるかが分かります。
+
+```sql
+SELECT * FROM 'https://d1jajvrii7b5lv.cloudfront.net/data/gold_tourism_and_rain.parquet';
+```
+
+| 列 | 意味 |
+| --- | --- |
+| `rain_band` | 回答した日の雨の量（観測所の日雨量の平均） |
+| `days` | 日数 |
+| `respondents` | 回答した人数 |
+| `overall_very_satisfied_pct` | 旅行全体に「大いに満足」の割合（%） |
+| `activity_very_satisfied_pct` | 観光・体験に「大いに満足」の割合（%） |
+| `avg_recommend` | 富山県のおすすめ度の平均（0〜10） |
+
+- アンケートに答えた人の中での割合で、観光客全体の割合ではない
+- 県外に住む人の回答だけ
+- 回答した日の雨で分けた。訪れた日と違うことがある
+- 雨は県内の観測所の平均で、回答した場所の雨ではない。季節や曜日の違いは、ならしていない
+
+::: details 作り方の SQL
+```sql
+WITH station_day AS (
+  SELECT (observed_at - INTERVAL 10 MINUTE)::DATE AS day, station_id, sum(rain_10min_mm) AS mm
+  FROM rain GROUP BY ALL HAVING count(rain_10min_mm) >= 130
+),
+daily AS (SELECT day, avg(mm) AS mm FROM station_day GROUP BY day)
+SELECT CASE WHEN d.mm < 1 THEN '1：1 mm 未満' WHEN d.mm < 10 THEN '2：1〜10 mm' WHEN d.mm < 30 THEN '3：10〜30 mm' ELSE '4：30 mm 以上' END AS rain_band,
+       count(DISTINCT d.day) AS days, count(*) AS respondents,
+       round(100.0 * count(*) FILTER (sat_overall = '大いに満足') / count(sat_overall), 1) AS overall_very_satisfied_pct,
+       round(100.0 * count(*) FILTER (sat_activity = '大いに満足') / count(sat_activity), 1) AS activity_very_satisfied_pct,
+       round(avg(recommend), 2) AS avg_recommend
+FROM tourism t JOIN daily d ON d.day = t.answered_on
+WHERE t.home_pref <> '富山県'
+GROUP BY rain_band
+ORDER BY rain_band
+```
+:::
+
+## 泊まった市町村と、満足度・消費額 {#tourism-by-city}
+
+どの市町村に泊まった人が、どれだけ満足し、いくら使ったかが分かります。
+
+```sql
+SELECT * FROM 'https://d1jajvrii7b5lv.cloudfront.net/data/gold_tourism_by_city.parquet';
+```
+
+| 列 | 意味 |
+| --- | --- |
+| `stay_city` | 県内で 1 泊目に泊まった市町村（2 つ以上選んだ人は、それぞれに数える） |
+| `respondents` | 回答した人数 |
+| `food_very_satisfied_pct` | 食べ物・料理に「大いに満足」の割合（%） |
+| `lodging_very_satisfied_pct` | 宿泊施設に「大いに満足」の割合（%） |
+| `overall_very_satisfied_pct` | 旅行全体に「大いに満足」の割合（%） |
+| `avg_recommend` | 富山県のおすすめ度の平均（0〜10） |
+| `avg_spend_yen` | 1 人あたりの消費額の平均（円。交通・飲食・宿泊・買い物・体験の合計） |
+
+- アンケートに答えた人の中での割合で、観光客全体の割合ではない
+- 県外に住む人の回答だけ
+- 消費額は、幅で答えたものを幅の真ん中の額に直した目安。旅行全体の額で、その市町村で使った額ではない
+
+::: details 作り方の SQL
+```sql
+SELECT x.stay_city, count(*) AS respondents,
+       round(100.0 * count(*) FILTER (sat_food = '大いに満足') / count(sat_food), 1) AS food_very_satisfied_pct,
+       round(100.0 * count(*) FILTER (sat_lodging = '大いに満足') / count(sat_lodging), 1) AS lodging_very_satisfied_pct,
+       round(100.0 * count(*) FILTER (sat_overall = '大いに満足') / count(sat_overall), 1) AS overall_very_satisfied_pct,
+       round(avg(recommend), 2) AS avg_recommend,
+       round(avg(spend_transport_yen + spend_food_yen + spend_lodging_yen + spend_shopping_yen + spend_activity_yen), -2)::INTEGER AS avg_spend_yen
+FROM tourism, unnest(string_split(stay_city, '｜')) AS x(stay_city)
+WHERE home_pref <> '富山県'
+GROUP BY x.stay_city
+HAVING count(*) >= 30
+ORDER BY respondents DESC, x.stay_city
+```
+:::
+
+## 県内の交通手段と、旅の満足度 {#tourism-by-transport}
+
+県外から来た人は、どの交通手段で不便を感じているかが分かります。
+
+```sql
+SELECT * FROM 'https://d1jajvrii7b5lv.cloudfront.net/data/gold_tourism_by_transport.parquet';
+```
+
+| 列 | 意味 |
+| --- | --- |
+| `transport` | 県内での交通手段（2 つまで選べる。両方に数える） |
+| `respondents` | 交通の満足度を 5 段階で答えた人数 |
+| `satisfied_pct` | 「大いに満足」「満足」の割合（%） |
+| `dissatisfied_pct` | 「不満」「大いに不満」の割合（%） |
+| `avg_recommend` | 富山県のおすすめ度の平均（0〜10） |
+
+- アンケートに答えた人の中での割合で、観光客全体の割合ではない
+- 県外に住む人の回答だけ。「公共交通を利用していない」と自由に書かれた答えは除いた
+- 30 人より少ない手段は除いた
+
+::: details 作り方の SQL
+```sql
+SELECT x.transport, count(*) AS respondents,
+       round(100.0 * count(*) FILTER (sat_transport IN ('大いに満足', '満足')) / count(*), 1) AS satisfied_pct,
+       round(100.0 * count(*) FILTER (sat_transport IN ('不満', '大いに不満')) / count(*), 1) AS dissatisfied_pct,
+       round(avg(recommend), 2) AS avg_recommend
+FROM tourism, unnest(string_split(transport_in, '｜')) AS x(transport)
+WHERE home_pref <> '富山県' AND sat_transport IN ('大いに満足', '満足', '普通', '不満', '大いに不満')
+GROUP BY x.transport
+HAVING count(*) >= 30
+ORDER BY dissatisfied_pct DESC, x.transport
+```
+:::
+
+## 富山市の地区ごとの人口と高齢化 {#toyama-city-districts}
+
+富山市のどの地区で、人口が減り、高齢化が進んでいるかが分かります。
+
+```sql
+SELECT * FROM 'https://d1jajvrii7b5lv.cloudfront.net/data/gold_toyama_city_districts.parquet';
+```
+
+| 列 | 意味 |
+| --- | --- |
+| `year` | 年（3 月時点） |
+| `district` | 地区 |
+| `population` | 人口 |
+| `age_0_14_pct` | 15 歳未満の割合（%） |
+| `age_65_over_pct` | 65 歳以上の割合（%） |
+| `change_from_last_year` | 前の年からの増減（人）。最初の年は空 |
+
+- 割合は、年齢が公開されている町丁だけで計算した。人数の少ない町丁は、年齢が伏せられている
+- すべての町丁で年齢が伏せられている地区の割合は、空になる
+
+::: details 作り方の SQL
+```sql
+SELECT year, district, sum(total)::INTEGER AS population,
+       round(100.0 * sum(total) FILTER (age < 15) / nullif(sum(total) FILTER (age IS NOT NULL), 0), 1) AS age_0_14_pct,
+       round(100.0 * sum(total) FILTER (age >= 65) / nullif(sum(total) FILTER (age IS NOT NULL), 0), 1) AS age_65_over_pct,
+       (sum(total) - lag(sum(total)) OVER (PARTITION BY district ORDER BY year))::INTEGER AS change_from_last_year
+FROM population
+GROUP BY year, district
+ORDER BY year DESC, age_65_over_pct DESC NULLS LAST, district
 ```
 :::
 
