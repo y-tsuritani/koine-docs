@@ -11,6 +11,12 @@ CREATE OR REPLACE VIEW stations AS SELECT * FROM read_parquet('https://d1jajvrii
 CREATE OR REPLACE VIEW water AS SELECT * FROM read_parquet(['https://d1jajvrii7b5lv.cloudfront.net/data/water_2024.parquet', 'https://d1jajvrii7b5lv.cloudfront.net/data/water_2025.parquet', 'https://d1jajvrii7b5lv.cloudfront.net/data/water_2026.parquet']);
 CREATE OR REPLACE VIEW rain AS SELECT * FROM read_parquet(['https://d1jajvrii7b5lv.cloudfront.net/data/rain_2024.parquet', 'https://d1jajvrii7b5lv.cloudfront.net/data/rain_2025.parquet', 'https://d1jajvrii7b5lv.cloudfront.net/data/rain_2026.parquet']);
 CREATE OR REPLACE VIEW dam AS SELECT * FROM read_parquet(['https://d1jajvrii7b5lv.cloudfront.net/data/dam_2024.parquet', 'https://d1jajvrii7b5lv.cloudfront.net/data/dam_2025.parquet', 'https://d1jajvrii7b5lv.cloudfront.net/data/dam_2026.parquet']);
+CREATE OR REPLACE VIEW tourism AS SELECT * FROM read_parquet('https://d1jajvrii7b5lv.cloudfront.net/data/tourism.parquet');
+CREATE OR REPLACE VIEW theft AS SELECT * FROM read_parquet('https://d1jajvrii7b5lv.cloudfront.net/data/theft.parquet');
+CREATE OR REPLACE VIEW food_permits AS SELECT * FROM read_parquet('https://d1jajvrii7b5lv.cloudfront.net/data/food_permits.parquet');
+CREATE OR REPLACE VIEW population AS SELECT * FROM read_parquet('https://d1jajvrii7b5lv.cloudfront.net/data/population.parquet');
+CREATE OR REPLACE VIEW municipalities AS SELECT * FROM read_parquet('https://d1jajvrii7b5lv.cloudfront.net/data/municipalities.parquet');
+CREATE OR REPLACE VIEW foreign_residents AS SELECT * FROM read_parquet('https://d1jajvrii7b5lv.cloudfront.net/data/foreign_residents.parquet');
 ```
 
 アプリの左のメニューの「手元の DuckDB」からも、同じ SQL をコピーできます。年が変わってファイルが増えたときは、アプリの SQL のほうが新しくなります。
