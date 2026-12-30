@@ -10,6 +10,7 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   head: [["link", { rel: "icon", href: "/koine-docs/icon.svg", type: "image/svg+xml" }]],
+  markdown: { theme: { light: "github-light-high-contrast", dark: "github-dark" } },
   themeConfig: {
     logo: "/icon.svg",
     siteTitle: "Koine ドキュメント",
@@ -46,7 +47,7 @@ export default defineConfig({
     footer: { message: `<a href="${APP}terms.html">利用規約</a>・<a href="${APP}privacy.html">プライバシーポリシー</a>（どちらもアプリのサイトにあります）` },
     outline: { label: "このページの中", level: [2, 3] },
     docFooter: { prev: "前のページ", next: "次のページ" },
-    lastUpdated: { text: "最終更新" },
+    lastUpdated: { text: "最終更新", formatOptions: { dateStyle: "long", forceLocale: true } },
     darkModeSwitchLabel: "配色",
     lightModeSwitchTitle: "明るい配色にする",
     darkModeSwitchTitle: "暗い配色にする",
