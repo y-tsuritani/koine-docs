@@ -19,4 +19,5 @@ npm run dev
 
 - ページは `docs/` の Markdown です。ページを足したら、`docs/.vitepress/config.mjs` の `sidebar` にも足します
 - `docs/data/daily.md` は、アプリのデータから `npm run daily` で作ります。直接は直しません
+- 番号の付いた手順は `<div class="steps">` で番号リストを囲み、質問の例は `<div class="try">` で書きます（例：`docs/start.md`）。ページの説明の1文は、行末に `{.lede}` を付けます
 - `main` に取り込むと、GitHub Actions がサイトに反映します
